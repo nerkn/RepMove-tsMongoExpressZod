@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:latest
+    container_name: mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: password
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  nodejs:
+    image: node:24-alpine
+    container_name: nodejs_app
+    working_dir: /app
+    user: "node"
+    environment:
+      MONGODB_URL: mongodb://root:password@mongodb:27017
+      MONGODB_DB_NAME: myapp
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./app:/app
+    command: sh -c "npm install && npm run dev"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  test:
+    image: alpine:latest
+    container_name: api_test
+    depends_on:
+      - nodejs
+    volumes:
+      - ./tests/api.sh:/api.sh
+    working_dir: /
+    command: ["/bin/sh", "/api.sh"]
+    environment:
+      BASE_URL: "http://nodejs:3000/api/accounts"
+    tty: true
+    stdin_open: true
+
+volumes:
+  mongodb_data:
